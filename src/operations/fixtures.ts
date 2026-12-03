@@ -1,0 +1,11 @@
+import type { Actor } from "../rules.js";
+export const planner: Actor = {name:"planner",role:"planner",scope:"kunming"};
+export const carrier: Actor = {name:"carrier",role:"carrier",scope:"acme"};
+export const gate: Actor = {name:"gate",role:"gate",scope:"kunming"};
+export const clerk: Actor = {name:"clerk",role:"clerk",scope:"kunming"};
+export const receiver: Actor = {name:"receiver",role:"receiver",scope:"vientiane"};
+export const finance: Actor = {name:"finance",role:"finance",scope:"kunming"};
+export const relay: Actor = {name:"relay",role:"relay",scope:"acme"};
+export const base = Date.UTC(2026,11,3);
+export const ctx=(actor: Actor, now=base, revision=1)=>({actor,now,revision});
+export const evidence=(seed:string)=>seed.padEnd(64,"0").slice(0,64);
