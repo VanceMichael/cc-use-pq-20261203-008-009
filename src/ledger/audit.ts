@@ -1,5 +1,7 @@
-import { digest } from "../rules.js";
+import { digest, sum } from "../rules.js";
+import { classes } from "../booking/calendar.js";
 import { slotLoad } from "../booking/reservations.js";
+import { holdLoad } from "../booking/waitlist.js";
 import { yardIssues } from "../terminal/yard.js";
 import type { State } from "./state.js";
 
@@ -112,6 +114,47 @@ export function inspectState(state: State): Issue[] {
   for (const slot of Object.values(state.slots)) {
     const used = slotLoad(state.bookings, slot.id);
     record("active capacity", slot.id, used.kg <= slot.capacityKg && used.units <= slot.capacityUnits);
+    const held = holdLoad(state.waitlists, slot.id);
+    if (held.kg > 0 || held.units > 0) {
+      record("waitlist capacity", slot.id,
+        sum([used.kg, held.kg]) <= slot.capacityKg && sum([used.units, held.units]) <= slot.capacityUnits);
+    }
+    const policy = state.waitlists.policies[slot.id];
+    if (policy) {
+      record("waitlist policy", slot.id,
+        policy.order.length > 0 && policy.allowed.length > 0
+        && new Set(policy.order).size === policy.order.length
+        && new Set(policy.allowed).size === policy.allowed.length
+        && policy.order.every(kind => classes.includes(kind))
+        && policy.allowed.every(kind => slot.accepts.includes(kind))
+        && policy.offerTtl > 0 && policy.offerTtl <= 7 * 24 * 60 * 60 * 1000);
+    }
+  }
+  const positions = new Map<string, Set<number>>();
+  for (const entry of Object.values(state.waitlists.entries)) {
+    const slot = state.slots[entry.slot];
+    record("waitlist slot", entry.id, Boolean(slot));
+    record("waitlist load", entry.id, entry.load.kg > 0 && entry.load.units > 0);
+    const perSlot = positions.get(entry.slot) ?? new Set<number>();
+    record("waitlist position", entry.id, !perSlot.has(entry.position));
+    perSlot.add(entry.position);
+    positions.set(entry.slot, perSlot);
+    if (entry.status === "offered" && entry.offer && slot) {
+      const offer = entry.offer;
+      record("waitlist commitment seal", entry.id,
+        offer.termsHash === digest({
+          offerId: offer.offerId, entry: entry.id, slot: entry.slot,
+          slotRevision: offer.slotRevision, carrier: entry.carrier, consignment: entry.consignment,
+          kind: entry.kind, load: entry.load, quote: offer.quote,
+          issuedAt: offer.issuedAt, deadline: offer.deadline,
+        }) && offer.deadline > offer.issuedAt && offer.deadline <= slot.departs);
+    }
+    if (entry.status === "accepted" && entry.offer?.booking) {
+      const booking = state.bookings[entry.offer.booking];
+      record("waitlist acceptance", entry.id, Boolean(booking) && booking?.waitlist === entry.id
+        && booking?.slot === entry.slot
+        && digest(booking?.quote) === digest(entry.offer!.quote));
+    }
   }
   for (const note of Object.values(state.gates.notes)) {
     const prior = note.predecessor ? state.gates.notes[note.predecessor] : undefined;

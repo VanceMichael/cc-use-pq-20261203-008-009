@@ -1,4 +1,5 @@
 import { estimate, getBooking, slotLoad } from "../booking/reservations.js";
+import { waitlistBoard, waitlistGet, waitlistMine } from "../booking/waitlist.js";
 import { viewBill } from "../finance/settlement.js";
 import { readStatement, statementRows } from "../finance/statements.js";
 import { unsettled } from "../terminal/receipts.js";
@@ -91,6 +92,19 @@ export function readModel(state: State, command: string, data: Data, ctx: Contex
       return portfolio(state, data, ctx);
     case "slot.status":
       return slotStatus(state, data, ctx);
+    case "waitlist.board":
+    case "waitlist.status":
+    case "slot.waitlist":
+      return waitlistBoard(state.waitlists, state.bookings, state.slots, state.prices, data, ctx);
+    case "waitlist.mine":
+    case "waitlist.list":
+    case "waitlist.my":
+    case "booking.waitlist.mine":
+    case "booking.waitlist.list":
+      return waitlistMine(state.waitlists, data, ctx);
+    case "waitlist.get":
+    case "booking.waitlist.get":
+      return waitlistGet(state.waitlists, state.slots, data, ctx);
     case "booking.estimate":
       return estimate(state.bookings, state.slots, state.prices, data, ctx);
     case "booking.trace":

@@ -1,5 +1,6 @@
 import type { Slots } from "../booking/calendar.js";
 import type { Bookings } from "../booking/reservations.js";
+import type { WaitlistBook } from "../booking/waitlist.js";
 import type { PriceBooks } from "../finance/prices.js";
 import type { Ledger } from "../finance/settlement.js";
 import type { Statements } from "../finance/statements.js";
@@ -14,6 +15,7 @@ import type { Yard } from "../terminal/yard.js";
 export interface State {
   slots: Slots;
   bookings: Bookings;
+  waitlists: WaitlistBook;
   prices: PriceBooks;
   gates: GateBook;
   decisions: Decisions;
@@ -30,6 +32,7 @@ export function emptyState(): State {
   return {
     slots: {},
     bookings: {},
+    waitlists: { policies: {}, entries: {} },
     prices: {},
     gates: { notes: {}, byBooking: {} },
     decisions: { records: {}, byBooking: {} },

@@ -31,7 +31,8 @@ export function gateNote(gates: GateBook, booking: string): GateNote {
   return lookup(gates.notes, lookup(gates.byBooking, booking, "gate reference"), "gate note");
 }
 
-export function measure(gates: GateBook, bookings: Bookings, slots: Slots, input: Data, ctx: Context): GateNote {
+export function measure(gates: GateBook, bookings: Bookings, slots: Slots, input: Data, ctx: Context,
+  holds?: WindowLoad): GateNote {
   allow(ctx.actor, "gate");
   fields(input, ["id", "booking", "revision", "at", "load", "seal", "evidence", "previous"]);
   const key = id(input.id);
@@ -55,7 +56,7 @@ export function measure(gates: GateBook, bookings: Bookings, slots: Slots, input
   const load = normalizeLoad(input.load);
   const seal = id(input.seal, "seal");
   const evidence = fingerprint(input.evidence);
-  const estimate = updateMeasured(booking, slot, bookings, load);
+  const estimate = updateMeasured(booking, slot, bookings, load, holds);
   const terms = { id: key, booking: booking.id, slot: slot.id, at, recordedAt: ctx.now, terminal: slot.origin,
     operator: ctx.actor.name, load, seal, evidence, estimate, predecessor: previousKey };
   const note = { ...terms, hash: digest(terms) };

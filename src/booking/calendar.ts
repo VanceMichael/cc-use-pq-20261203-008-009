@@ -1,6 +1,8 @@
 import { allow, available, distinct, fields, id, integer, list, lookup, object, option,
   requireThat, sum, text } from "../rules.js";
 import type { Context, Data } from "../rules.js";
+import { effective } from "../finance/prices.js";
+import type { PriceBooks } from "../finance/prices.js";
 
 export const classes = ["dry", "chilled"] as const;
 export type CargoClass = typeof classes[number];
@@ -112,6 +114,24 @@ export function freezeSlot(slots: Slots, input: Data, ctx: Context): Slot {
   const frozen: Slot = { ...slot, state: "frozen", revision: ctx.revision };
   slots[slot.id] = frozen;
   return frozen;
+}
+
+/**
+ * 计划员为班次切换生效费率本（改价）。已发出的候补邀请与已生成预约都按各自
+ * 锁定的报价核对，切换只影响之后发出的邀请与新预约。
+ */
+export function repriceSlot(slots: Slots, prices: PriceBooks, input: Data, ctx: Context): Slot {
+  allow(ctx.actor, "planner");
+  fields(input, ["slot", "priceBook", "revision", "reason"]);
+  const slot = lookup(slots, id(input.slot), "slot");
+  requireThat(slot.state !== "closed" && ctx.now < slot.departs, "immutable-slot", slot.id);
+  requireThat(integer(input.revision, "revision") === slot.revision, "stale-slot", slot.id);
+  const priceBook = id(input.priceBook, "priceBook");
+  effective(prices, priceBook, ctx.now);
+  text(input.reason, "price reason");
+  const repriced: Slot = { ...slot, priceBook, revision: ctx.revision };
+  slots[slot.id] = repriced;
+  return repriced;
 }
 
 export function routeMatches(before: Slot, after: Slot): void {

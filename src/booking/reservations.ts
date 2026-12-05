@@ -30,6 +30,8 @@ export interface Booking {
   createdAt: number;
   revision: number;
   history: Transfer[];
+  /** 由候补邀请接受生成时，对应的候补登记 id。 */
+  waitlist?: string;
 }
 
 export type Bookings = Record<string, Booking>;
@@ -68,7 +70,8 @@ export function estimate(bookings: Bookings, slots: Slots, prices: PriceBooks, i
   return { termsHash, ...terms };
 }
 
-export function reserve(bookings: Bookings, slots: Slots, prices: PriceBooks, input: Data, ctx: Context): Booking {
+export function reserve(bookings: Bookings, slots: Slots, prices: PriceBooks, input: Data, ctx: Context,
+  holds?: WindowLoad): Booking {
   allow(ctx.actor, "carrier");
   fields(input, ["id", "consignment", "slot", "kind", "load", "termsHash"]);
   const key = id(input.id);
@@ -79,6 +82,10 @@ export function reserve(bookings: Bookings, slots: Slots, prices: PriceBooks, in
   "consignment-in-use", consignment);
   const terms = estimate(bookings, slots, prices, { slot: input.slot, kind: input.kind, load: input.load }, ctx);
   requireThat(terms.termsHash === input.termsHash, "quote-changed", "request a current estimate");
+  if (holds) {
+    // 候补邀请在确认期限内以暂留占用容量，普通预约不得越过这些承诺。
+    useCapacity(terms.slot, summarizeUsage([slotLoad(bookings, terms.slot.id), holds]), terms.load);
+  }
   const booking: Booking = {
     id: key,
     carrier: ctx.actor.scope,
@@ -107,7 +114,8 @@ export function getBooking(bookings: Bookings, input: Data, ctx: Context): Booki
   return booking;
 }
 
-export function move(bookings: Bookings, slots: Slots, input: Data, ctx: Context): Booking {
+export function move(bookings: Bookings, slots: Slots, input: Data, ctx: Context,
+  targetHolds?: WindowLoad): Booking {
   allow(ctx.actor, "carrier", "planner");
   fields(input, ["booking", "to", "revision", "reason"]);
   const booking = getBooking(bookings, input, ctx);
@@ -119,7 +127,8 @@ export function move(bookings: Bookings, slots: Slots, input: Data, ctx: Context
   routeMatches(source, target);
   bookingWindow(target, ctx.now);
   requireThat(target.accepts.includes(booking.kind), "cargo-not-accepted", target.id);
-  useCapacity(target, slotLoad(bookings, target.id), booking.booked);
+  useCapacity(target, summarizeUsage([slotLoad(bookings, target.id), targetHolds ?? { kg: 0, units: 0 }]),
+    booking.booked);
   const transfer: Transfer = {
     source: source.id,
     destination: target.id,
@@ -146,8 +155,12 @@ export function cancel(bookings: Bookings, slots: Slots, input: Data, ctx: Conte
   return booking;
 }
 
-export function updateMeasured(booking: Booking, slot: Slot, bookings: Bookings, load: WindowLoad) {
-  useCapacity(slot, slotLoad(bookings, slot.id, booking.id), load);
+export function updateMeasured(booking: Booking, slot: Slot, bookings: Bookings, load: WindowLoad,
+  extra?: WindowLoad) {
+  const occupied = extra
+    ? summarizeUsage([slotLoad(bookings, slot.id, booking.id), extra])
+    : slotLoad(bookings, slot.id, booking.id);
+  useCapacity(slot, occupied, load);
   booking.measured = load;
   return sum(Object.values(charges(load, booking.quote.rate)));
 }
